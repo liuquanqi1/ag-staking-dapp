@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>AG Staking DApp</title>
+    <style>
+        body { font-family: Arial; max-width: 600px; margin: 50px auto; padding: 20px; }
+        button { padding: 10px 20px; margin: 5px; cursor: pointer; }
+        input { padding: 10px; margin: 5px; width: 200px; }
+        #info { background: #f0f0f0; padding: 15px; margin: 20px 0; border-radius: 5px; }
+        .section { margin: 30px 0; padding: 20px; border: 1px solid #ddd; border-radius: 5px; }
+    </style>
+    <script src="ethers.js"></script>
+</head>
+<body>
+    <h1>🚀 AG 质押挖矿 DApp</h1>
+    
+    <button onclick="connectWallet()">🔌 连接 MetaMask</button>
+    <div id="info">请先连接钱包</div>
+    
+    <div class="section">
+        <h2>💰 质押 AG</h2>
+        <input type="number" id="stakeAmount" placeholder="输入 AG 数量">
+        <button onclick="stake()">质押</button>
+    </div>
+    
+    <div class="section">
+        <h2>🎁 领取奖励</h2>
+        <button onclick="claim()">领取奖励</button>
+    </div>
+    
+    <div class="section">
+        <h2>💸 解押</h2>
+        <input type="number" id="withdrawAmount" placeholder="输入 AG 数量">
+        <button onclick="withdraw()">解押</button>
+    </div>
+
+<script>
+const STAKING_ADDRESS = "0x475be0Da4f6223A870FC6bF27f6c3225155f281C";
+const TOKEN_ADDRESS = "0x09B0f454b82e42cc11A968eF6f1ec63e9447151F";
+
+const STAKING_ABI = [
+    "function stake(uint256 amount) external",
+    "function withdraw(uint256 amount) external", 
+    "function claim() external",
+    "function calculateReward(address user) view returns (uint256)",
+    "function stakedBalance(address user) view returns (uint256)",
+    "function totalStaked() view returns (uint256)"
+];
+
+const TOKEN_ABI = [
+    "function approve(address spender, uint256 amount) external returns (bool)",
+    "function balanceOf(address account) view returns (uint256)"
+];
+
+let provider, signer, stakingContract, tokenContract;
+
+async function connectWallet() {
+    if (!window.ethereum) return alert("请安装 MetaMask");
+    try {
+        await window.ethereum.request({ method: "eth_requestAccounts" });
+        provider = new ethers.providers.Web3Provider(window.ethereum);
+        signer = provider.getSigner();
+        stakingContract = new ethers.Contract(STAKING_ADDRESS, STAKING_ABI, signer);
+        tokenContract = new ethers.Contract(TOKEN_ADDRESS, TOKEN_ABI, signer);
+        await updateInfo();
+    } catch(e) {
+        alert("连接失败: " + e.message);
+    }
+}
+
+async function updateInfo() {
+    const address = await signer.getAddress();
+    const staked = await stakingContract.stakedBalance(address);
+    const reward = await stakingContract.calculateReward(address);
+    const balance = await tokenContract.balanceOf(address);
+    document.getElementById("info").innerHTML = `
+        <p><b>地址:</b> ${address}</p >
+        <p><b>AG 余额:</b> ${ethers.utils.formatUnits(balance, 18)}</p >
+        <p><b>已质押:</b> ${ethers.utils.formatUnits(staked, 18)} AG</p >
+        <p><b>待领取奖励:</b> ${ethers.utils.formatUnits(reward, 18)} AG</p >
+    `;
+}
+
+async function stake() {
+    const amount = document.getElementById("stakeAmount").value;
+    if (!amount || amount <= 0) return alert("请输入数量");
+    const wei = ethers.utils.parseUnits(amount, 18);
+    try {
+        const approveTx = await tokenContract.approve(STAKING_ADDRESS, wei);
+        await approveTx.wait();
+        const tx = await stakingContract.stake(wei);
+        await tx.wait();
+        alert("质押成功！");
+        await updateInfo();
+    } catch(e) {
+        alert("失败: " + e.message);
+    }
+}
+
+async function claim() {
+    try {
+        const tx = await stakingContract.claim();
+        await tx.wait();
+        alert("领取成功！");
+        await updateInfo();
+    } catch(e) {
+        alert("失败: " + e.message);
+    }
+}
+
+async function withdraw() {
